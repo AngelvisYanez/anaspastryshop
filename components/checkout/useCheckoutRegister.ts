@@ -5,12 +5,23 @@ import { signIn } from "next-auth/react";
 import { registerUser } from "@/lib/actions/auth";
 import type { CheckoutStep } from "@/components/checkout/CheckoutStepIndicator";
 
-async function signInWithPassword(email: string, password: string) {
-  return signIn("credentials", {
-    email: email.trim().toLowerCase(),
-    password,
-    redirect: false,
-  });
+export async function registerAndSignInForCheckout(formData: FormData) {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  if (password.length < 8) return "La contraseña debe tener al menos 8 caracteres";
+
+  formData.set("email", email);
+  const result = await registerUser(formData);
+  const existingAccount = result.error === "El correo ya está registrado";
+  if (result.error && !existingAccount) return result.error;
+
+  const session = await signIn("credentials", { email, password, redirect: false });
+  if (!session?.ok || session.error) {
+    return existingAccount
+      ? "Este correo ya tiene cuenta. Revisa tu contraseña e inténtalo de nuevo."
+      : "Tu cuenta se creó. Vuelve a enviar el formulario con la misma contraseña para completar tu compra.";
+  }
+  return null;
 }
 
 export function useCheckoutRegister(setStep: (step: CheckoutStep) => void, onRegisteredWhatsApp?: (number: string) => void) {
@@ -22,48 +33,13 @@ export function useCheckoutRegister(setStep: (step: CheckoutStep) => void, onReg
     setError(null);
     setLoading(true);
 
-    const form = e.currentTarget;
-    const formData = new FormData(form);
-    const email = String(formData.get("email") ?? "").trim().toLowerCase();
-    const password = String(formData.get("password") ?? "");
+    const formData = new FormData(e.currentTarget);
     const whatsappNumber = String(formData.get("whatsappNumber") ?? "").trim();
 
-    // Mantener el email normalizado para el server action y el sign-in.
-    formData.set("email", email);
-
     try {
-      if (password.length < 8) {
-        setError("La contraseña debe tener al menos 8 caracteres");
-        return;
-      }
-
-      const res = await registerUser(formData);
-
-      if (res.error === "El correo ya está registrado") {
-        // Cuenta previa: intentar entrar con la misma contraseña y seguir al pago.
-        const existing = await signInWithPassword(email, password);
-        if (existing?.error || existing?.ok === false) {
-          setError(
-            "Este correo ya tiene cuenta. Revisa la contraseña o inicia sesión para continuar."
-          );
-          return;
-        }
-        onRegisteredWhatsApp?.(whatsappNumber);
-        setStep(2);
-        return;
-      }
-
-      if (res.error) {
-        setError(res.error);
-        return;
-      }
-
-      const signInResult = await signInWithPassword(email, password);
-
-      if (signInResult?.error || signInResult?.ok === false) {
-        setError(
-          "Cuenta creada, pero no pudimos iniciar sesión automáticamente. Usa «Inicia sesión aquí» y vuelve al pago."
-        );
+      const accountError = await registerAndSignInForCheckout(formData);
+      if (accountError) {
+        setError(accountError);
         return;
       }
 

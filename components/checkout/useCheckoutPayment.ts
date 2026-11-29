@@ -15,9 +15,11 @@ function round2(n: number) {
 export function useCheckoutPayment({
   enabled = true,
   amountUsd,
+  initialWhatsApp = "",
 }: {
   enabled?: boolean;
   amountUsd: number;
+  initialWhatsApp?: string;
 }) {
   const [gateways, setGateways] = useState<GatewayItem[]>([]);
   const [gatewaysLoading, setGatewaysLoading] = useState(enabled);
@@ -25,7 +27,7 @@ export function useCheckoutPayment({
 
   const [reference, setReference] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
-  const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [whatsappNumber, setWhatsappNumber] = useState(initialWhatsApp);
   const [whatsappMarketing, setWhatsappMarketing] = useState(false);
   const [receiptImage, setReceiptImage] = useState<string | null>(null);
   const [uploadingReceipt, setUploadingReceipt] = useState(false);
@@ -50,41 +52,45 @@ export function useCheckoutPayment({
     if (!enabled) return;
     let cancelled = false;
 
-    (async () => {
-      setGatewaysLoading(true);
-      setBcvLoading(true);
+    async function loadGateways() {
       try {
-        const [gatewaysRes, bcvRes] = await Promise.all([
-          fetch("/api/gateways"),
-          fetch("/api/bcv"),
-        ]);
-
+        const response = await fetch("/api/gateways");
+        if (!response.ok) return;
+        const data = await response.json();
         if (cancelled) return;
+        const active: GatewayItem[] = data.gateways || [];
+        setGateways(active);
+        const first = PROVIDER_ORDER.find((k) => active.some((g) => g.provider === k));
+        if (first) setSelectedMethod(first);
+      } catch (err) {
+        console.error("Error loading payment methods:", err);
+      } finally {
+        if (!cancelled) setGatewaysLoading(false);
+      }
+    }
 
-        if (gatewaysRes.ok) {
-          const data = await gatewaysRes.json();
-          if (cancelled) return;
-          const active: GatewayItem[] = data.gateways || [];
-          setGateways(active);
-          const first = PROVIDER_ORDER.find((k) => active.some((g) => g.provider === k));
-          if (first) setSelectedMethod(first);
-        }
-        if (bcvRes.ok) {
-          const data = await bcvRes.json();
-          if (cancelled) return;
-          const rate = Number(data.rate);
-          if (data.success && Number.isFinite(rate) && rate > 0) {
-            setBcvRate(rate);
-            setBcvDate(data.date || null);
-          }
+    async function loadBcvRate() {
+      try {
+        const response = await fetch("/api/bcv");
+        if (!response.ok) return;
+        const data = await response.json();
+        if (cancelled) return;
+        const rate = Number(data.rate);
+        if (data.success && Number.isFinite(rate) && rate > 0) {
+          setBcvRate(rate);
+          setBcvDate(data.date || null);
         }
       } catch (err) {
-        console.error("Error loading payment data:", err);
+        console.error("Error loading BCV rate:", err);
       } finally {
-        setGatewaysLoading(false);
-        setBcvLoading(false);
+        if (!cancelled) setBcvLoading(false);
       }
-    })();
+    }
+
+    setGatewaysLoading(true);
+    setBcvLoading(true);
+    void loadGateways();
+    void loadBcvRate();
 
     return () => {
       cancelled = true;

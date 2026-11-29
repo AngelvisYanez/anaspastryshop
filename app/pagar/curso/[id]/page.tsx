@@ -14,43 +14,37 @@ export const metadata = {
 async function CursoCheckoutContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  let userId: string | undefined;
-  let userName: string | undefined;
-  let userEmail: string | undefined;
-  try {
-    const session = await auth();
-    userId = session?.user?.id;
-    userName = session?.user?.name ?? undefined;
-    userEmail = session?.user?.email ?? undefined;
-  } catch (err) {
-    console.error("[pagar/curso] auth unavailable:", err);
-  }
-
-  const course = await prisma.curso.findFirst({
-    where: { OR: bagIdLookupOr([id]) },
-    include: {
-      instructor: {
-        select: { name: true, image: true },
+  const [session, course] = await Promise.all([
+    auth().catch((error) => {
+      console.error("[pagar/curso] auth unavailable:", error);
+      return null;
+    }),
+    prisma.curso.findFirst({
+      where: { OR: bagIdLookupOr([id]) },
+      select: {
+        id: true, title: true, price: true, totalHours: true, content: true, isLive: true, slug: true,
       },
-    },
-  });
+    }),
+  ]);
 
   if (!course) {
     notFound();
   }
 
-  if (userId) {
-    const existingApproved = await prisma.inscription.findFirst({
-      where: {
-        userId,
-        cursoId: course.id,
-        status: "APPROVED",
-      },
-    });
+  const userId = session?.user?.id;
+  const [existingApproved, profile] = userId ? await Promise.all([
+    prisma.inscription.findFirst({
+      where: { userId, cursoId: course.id, status: "APPROVED" },
+      select: { id: true },
+    }),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, whatsappNumber: true },
+    }),
+  ]) : [null, null];
 
-    if (existingApproved) {
-      redirect(`/dashboard/cursos/${course.id}`);
-    }
+  if (existingApproved) {
+    redirect(`/dashboard/cursos/${course.id}`);
   }
 
   const workshopInfo = parseWorkshopDetails(course.content, course.isLive, course.title);
@@ -68,18 +62,14 @@ async function CursoCheckoutContent({ params }: { params: Promise<{ id: string }
       course={{
         id: course.id,
         title: course.title,
-        description: course.description,
         price: course.price,
-        image: course.image,
-        category: course.category,
         totalHours: course.totalHours,
-        totalClasses: course.totalClasses,
-        instructorName: course.instructor?.name ?? "Anais Flores",
       }}
       workshopInfo={workshopInfo}
-      initialLoggedIn={Boolean(userId)}
-      initialName={userName}
-      initialEmail={userEmail}
+      initialAccount={profile ? {
+        email: profile.email,
+        whatsappNumber: profile.whatsappNumber ?? undefined,
+      } : undefined}
     />
   );
 }

@@ -22,6 +22,7 @@ export function PaymentMethodsGrid({
             <button
               key={m.key}
               type="button"
+              aria-pressed={isSelected}
               onClick={() => onSelect(m.key)}
               className={`flex flex-col items-center justify-center p-3 rounded-2xl border transition text-center ${
                 isSelected

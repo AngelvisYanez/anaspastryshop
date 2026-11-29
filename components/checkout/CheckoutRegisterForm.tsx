@@ -2,12 +2,105 @@
 
 import { User, Mail, Lock, Phone, ArrowRight, Loader2 } from "lucide-react";
 
+export function CheckoutWhatsAppField({ id, defaultValue }: { id: string; defaultValue?: string }) {
+  return (
+    <div>
+      <label htmlFor={id} className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1">WhatsApp para avisos de tu compra</label>
+      <div className="relative">
+        <Phone aria-hidden="true" className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
+        <input id={id} name="whatsappNumber" type="tel" required autoComplete="tel" defaultValue={defaultValue} placeholder="+58 412 1234567" className="w-full bg-background border border-card-border rounded-2xl py-4 pl-11 pr-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium" />
+      </div>
+      <p className="mt-1 text-xs text-muted">Incluye el código de país. Usaremos este número para avisarte sobre tu pago.</p>
+    </div>
+  );
+}
+
+export function CheckoutAccountFields({
+  idPrefix,
+  minPasswordLength = 8,
+  passwordLabel = "Contraseña de Acceso",
+}: {
+  idPrefix: string;
+  minPasswordLength?: number;
+  passwordLabel?: string;
+}) {
+  return (
+    <>
+      <div>
+        <label
+          htmlFor={`${idPrefix}-name`}
+          className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1"
+        >
+          Nombre Completo
+        </label>
+        <div className="relative">
+          <User className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
+          <input
+            id={`${idPrefix}-name`}
+            name="name"
+            type="text"
+            required
+            autoComplete="name"
+            placeholder="Ej. María Pérez"
+            className="w-full bg-background border border-card-border rounded-2xl py-4 pl-11 pr-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label
+          htmlFor={`${idPrefix}-email`}
+          className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1"
+        >
+          Correo Electrónico
+        </label>
+        <div className="relative">
+          <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
+          <input
+            id={`${idPrefix}-email`}
+            name="email"
+            type="email"
+            required
+            autoComplete="email"
+            placeholder="tu@correo.com"
+            className="w-full bg-background border border-card-border rounded-2xl py-4 pl-11 pr-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium"
+          />
+        </div>
+      </div>
+
+      <CheckoutWhatsAppField id={`${idPrefix}-whatsapp`} />
+
+      <div>
+        <label
+          htmlFor={`${idPrefix}-password`}
+          className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1"
+        >
+          {passwordLabel}
+        </label>
+        <div className="relative">
+          <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
+          <input
+            id={`${idPrefix}-password`}
+            name="password"
+            type="password"
+            required
+            autoComplete="new-password"
+            minLength={minPasswordLength}
+            placeholder={`Mínimo ${minPasswordLength} caracteres`}
+            className="w-full bg-background border border-card-border rounded-2xl py-4 pl-11 pr-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium"
+          />
+        </div>
+      </div>
+    </>
+  );
+}
+
 export function CheckoutRegisterForm({
   idPrefix,
   loading,
   onSubmit,
   loginHref,
-  minPasswordLength = 8,
+  minPasswordLength,
   submitLabel = "Continuar al Pago",
   loadingLabel,
 }: {
@@ -22,76 +115,7 @@ export function CheckoutRegisterForm({
   return (
     <div className="bg-card border border-card-border rounded-2xl p-8 shadow-xl">
       <form onSubmit={onSubmit} className="space-y-5">
-        <div>
-          <label
-            htmlFor={`${idPrefix}-name`}
-            className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1"
-          >
-            Nombre Completo
-          </label>
-          <div className="relative">
-            <User className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
-            <input
-              id={`${idPrefix}-name`}
-              name="name"
-              type="text"
-              required
-              placeholder="Ej. María Pérez"
-              className="w-full bg-background border border-card-border rounded-2xl py-4 pl-11 pr-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-email`}
-            className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1"
-          >
-            Correo Electrónico
-          </label>
-          <div className="relative">
-            <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
-            <input
-              id={`${idPrefix}-email`}
-              name="email"
-              type="email"
-              required
-              placeholder="tu@correo.com"
-              className="w-full bg-background border border-card-border rounded-2xl py-4 pl-11 pr-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label htmlFor={`${idPrefix}-whatsapp`} className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1">WhatsApp para avisos de tu compra</label>
-          <div className="relative">
-            <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
-            <input id={`${idPrefix}-whatsapp`} name="whatsappNumber" type="tel" required autoComplete="tel" placeholder="+58 412 1234567" className="w-full bg-background border border-card-border rounded-2xl py-4 pl-11 pr-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium" />
-          </div>
-          <p className="mt-1 text-xs text-muted">Incluye el código de país. Usaremos este número para avisarte sobre tu pago.</p>
-        </div>
-
-        <div>
-          <label
-            htmlFor={`${idPrefix}-password`}
-            className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1"
-          >
-            Contraseña de Acceso
-          </label>
-          <div className="relative">
-            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
-            <input
-              id={`${idPrefix}-password`}
-              name="password"
-              type="password"
-              required
-              minLength={minPasswordLength}
-              placeholder={`Mínimo ${minPasswordLength} caracteres`}
-              className="w-full bg-background border border-card-border rounded-2xl py-4 pl-11 pr-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium"
-            />
-          </div>
-        </div>
-
+        <CheckoutAccountFields idPrefix={idPrefix} minPasswordLength={minPasswordLength} />
         <button
           type="submit"
           disabled={loading}

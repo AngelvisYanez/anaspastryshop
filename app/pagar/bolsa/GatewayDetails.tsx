@@ -140,7 +140,6 @@ function MethodPanels({
 export default function GatewayDetails({
   selectedMethod,
   config,
-  effectivePrice: _effectivePrice,
   totalBolivares,
   effectiveBcvRate,
   bcvLoading,
@@ -162,6 +161,7 @@ export default function GatewayDetails({
   onZoomQr,
   submitLabel,
   submitDisabled = false,
+  submitFeedback,
 }: {
   selectedMethod: string;
   config: Record<string, string>;
@@ -174,8 +174,8 @@ export default function GatewayDetails({
   onReference: (s: string) => void;
   phoneNumber: string;
   onPhoneNumber: (s: string) => void;
-  whatsappNumber: string;
-  onWhatsappNumber: (s: string) => void;
+  whatsappNumber?: string;
+  onWhatsappNumber?: (s: string) => void;
   whatsappMarketing: boolean;
   onWhatsappMarketing: (value: boolean) => void;
   receiptImage: string | null;
@@ -183,10 +183,11 @@ export default function GatewayDetails({
   uploadingReceipt: boolean;
   onUpload: (file: File) => void;
   loading: boolean;
-  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  onSubmit?: (e: React.FormEvent<HTMLFormElement>) => void;
   onZoomQr: (url: string) => void;
   submitLabel: string;
   submitDisabled?: boolean;
+  submitFeedback?: React.ReactNode;
 }) {
   const refLabel =
     selectedMethod === "BINANCE"
@@ -203,6 +204,90 @@ export default function GatewayDetails({
         : "Ej. 987654321";
 
   const bcvDateLabel = useMemo(() => (bcvDate ? formatBcvDate(bcvDate) : null), [bcvDate]);
+
+  const paymentFields = (
+    <>
+      {onWhatsappNumber && (
+        <div>
+          <label htmlFor="checkout-whatsapp" className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1">WhatsApp para avisos de tu compra</label>
+          <input id="checkout-whatsapp" type="tel" required autoComplete="tel" placeholder="+58 412 1234567" value={whatsappNumber} onChange={(e) => onWhatsappNumber(e.target.value)} className="w-full bg-background border border-card-border rounded-2xl px-4 py-3 text-foreground" />
+          <p className="text-xs text-muted mt-1">Incluye el código de país. Te avisaremos cuando se confirme tu pago.</p>
+        </div>
+      )}
+      <label className="flex items-start gap-2 text-xs text-muted">
+        <input type="checkbox" checked={whatsappMarketing} onChange={(e) => onWhatsappMarketing(e.target.checked)} />
+        Quiero recibir por WhatsApp novedades y nuevos cursos. Puedo cancelar estos avisos cuando quiera.
+      </label>
+      {selectedMethod === "PAGO_MOVIL" && (
+        <div>
+          <label
+            htmlFor="gateway-phone"
+            className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1"
+          >
+            Teléfono desde el que pagaste
+          </label>
+          <div className="relative">
+            <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
+            <input
+              id="gateway-phone"
+              type="tel"
+              required
+              value={phoneNumber}
+              onChange={(e) => onPhoneNumber(e.target.value)}
+              placeholder="Ej. 0414-1234567"
+              className="w-full bg-background border border-card-border rounded-2xl py-4 pl-11 pr-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium font-mono"
+            />
+          </div>
+        </div>
+      )}
+
+      <div>
+        <label
+          htmlFor="gateway-reference"
+          className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1"
+        >
+          {refLabel}
+        </label>
+        <input
+          id="gateway-reference"
+          type="text"
+          required
+          value={reference}
+          onChange={(e) => onReference(e.target.value)}
+          placeholder={refPlaceholder}
+          className="w-full bg-background border border-card-border rounded-2xl py-4 px-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium font-mono"
+        />
+      </div>
+
+      <PaymentReceiptField
+        caption="Captura o Comprobante de Pago"
+        inputId="gateway-receipt"
+        receiptImage={receiptImage}
+        onReceiptChange={onReceiptChange}
+        uploadingReceipt={uploadingReceipt}
+        onUpload={onUpload}
+      />
+
+      {submitFeedback}
+      <button
+        type="submit"
+        disabled={
+          loading ||
+          uploadingReceipt ||
+          !reference.trim() ||
+          !receiptImage ||
+          submitDisabled ||
+          (selectedMethod === "PAGO_MOVIL" && totalBolivares === null)
+        }
+        className="w-full bg-accent-solid hover:bg-accent-solid-hover text-white py-4 rounded-2xl font-bold transition disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-accent-solid/25"
+      >
+        {loading ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
+        {loading ? "Enviando para revisión..." : submitLabel}
+      </button>
+    </>
+  );
+
+  const fieldsClassName = "space-y-4 pt-4 border-t border-card-border";
 
   return (
     <>
@@ -227,82 +312,13 @@ export default function GatewayDetails({
         </div>
       )}
 
-      <form onSubmit={onSubmit} className="space-y-4 pt-4 border-t border-card-border">
-        <div>
-          <label htmlFor="checkout-whatsapp" className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1">WhatsApp para avisos de tu compra</label>
-          <input id="checkout-whatsapp" type="tel" required autoComplete="tel" placeholder="+58 412 1234567" value={whatsappNumber} onChange={(e) => onWhatsappNumber(e.target.value)} className="w-full bg-background border border-card-border rounded-2xl px-4 py-3 text-foreground" />
-          <p className="text-xs text-muted mt-1">Incluye el código de país. Te avisaremos cuando se confirme tu pago.</p>
-        </div>
-        <label className="flex items-start gap-2 text-xs text-muted">
-          <input type="checkbox" checked={whatsappMarketing} onChange={(e) => onWhatsappMarketing(e.target.checked)} />
-          Quiero recibir por WhatsApp novedades y nuevos cursos. Puedo cancelar estos avisos cuando quiera.
-        </label>
-        {selectedMethod === "PAGO_MOVIL" && (
-          <div>
-            <label
-              htmlFor="gateway-phone"
-              className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1"
-            >
-              Teléfono desde el que pagaste
-            </label>
-            <div className="relative">
-              <Phone className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" size={16} />
-              <input
-                id="gateway-phone"
-                type="tel"
-                required
-                value={phoneNumber}
-                onChange={(e) => onPhoneNumber(e.target.value)}
-                placeholder="Ej. 0414-1234567"
-                className="w-full bg-background border border-card-border rounded-2xl py-4 pl-11 pr-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium font-mono"
-              />
-            </div>
-          </div>
-        )}
-
-        <div>
-          <label
-            htmlFor="gateway-reference"
-            className="text-[11px] font-black uppercase tracking-widest text-muted block mb-2 ml-1"
-          >
-            {refLabel}
-          </label>
-          <input
-            id="gateway-reference"
-            type="text"
-            required
-            value={reference}
-            onChange={(e) => onReference(e.target.value)}
-            placeholder={refPlaceholder}
-            className="w-full bg-background border border-card-border rounded-2xl py-4 px-4 outline-none focus:border-accent transition text-foreground placeholder:text-muted text-sm font-medium font-mono"
-          />
-        </div>
-
-        <PaymentReceiptField
-          caption="Captura o Comprobante de Pago"
-          inputId="gateway-receipt"
-          receiptImage={receiptImage}
-          onReceiptChange={onReceiptChange}
-          uploadingReceipt={uploadingReceipt}
-          onUpload={onUpload}
-        />
-
-        <button
-          type="submit"
-          disabled={
-            loading ||
-            uploadingReceipt ||
-            !reference.trim() ||
-            !receiptImage ||
-            submitDisabled ||
-            (selectedMethod === "PAGO_MOVIL" && totalBolivares === null)
-          }
-          className="w-full bg-accent-solid hover:bg-accent-solid-hover text-white py-4 rounded-2xl font-bold transition disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg shadow-accent-solid/25"
-        >
-          {loading ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />}
-          {loading ? "Enviando para revisión..." : submitLabel}
-        </button>
-      </form>
+      {onSubmit ? (
+        <form method="post" onSubmit={onSubmit} className={fieldsClassName}>
+          {paymentFields}
+        </form>
+      ) : (
+        <div className={fieldsClassName}>{paymentFields}</div>
+      )}
     </>
   );
 }

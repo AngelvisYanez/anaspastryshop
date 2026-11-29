@@ -5,13 +5,11 @@ import type { WorkshopDetails } from "@/lib/utils/workshop";
 import GatewayDetails from "@/app/pagar/bolsa/GatewayDetails";
 import { PaymentMethodsGrid } from "@/components/PaymentMethodsGrid";
 import { GatewayPanel } from "@/components/GatewayPanel";
-import { CheckoutCouponField } from "@/components/checkout/CheckoutCouponField";
 import { MANUAL_PROVIDERS } from "@/components/checkout/manualProviders";
 import {
   CheckoutSuccessPanel,
   SuccessDetailRow,
 } from "@/components/checkout/CheckoutSuccessPanel";
-import { CursoOrderSummary } from "./CursoOrderSummary";
 
 type PaySlice = {
   availableManual: { key: string; label: string; badge: string; Icon: React.ElementType }[];
@@ -28,8 +26,6 @@ type PaySlice = {
   setReference: (v: string) => void;
   phoneNumber: string;
   setPhoneNumber: (v: string) => void;
-  whatsappNumber: string;
-  setWhatsappNumber: (v: string) => void;
   whatsappMarketing: boolean;
   setWhatsappMarketing: (v: boolean) => void;
   receiptImage: string | null;
@@ -39,56 +35,27 @@ type PaySlice = {
 };
 
 export function CursoPaymentStep({
-  course,
-  isWorkshop,
-  workshopInfo,
-  coupon,
+  effectivePrice,
+  couponLoading,
   pay,
   loading,
   submitLabel,
   onReceiptUpload,
-  onPaymentSubmit,
+  submitFeedback,
 }: {
-  course: { title: string; price: number; totalHours: number };
-  isWorkshop: boolean;
-  workshopInfo?: WorkshopDetails;
-  coupon: {
-    couponInput: string;
-    setCouponInput: (v: string) => void;
-    appliedCoupon: CouponResult | null;
-    couponLoading: boolean;
-    couponMessage: { text: string; success: boolean } | null;
-    effectivePrice: number;
-    handleApplyCoupon: () => void;
-    handleRemoveCoupon: () => void;
-  };
+  effectivePrice: number;
+  couponLoading: boolean;
   pay: PaySlice;
   loading: boolean;
   submitLabel: string;
   onReceiptUpload: (file: File) => void;
-  onPaymentSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  submitFeedback: React.ReactNode;
 }) {
   return (
-    <div className="space-y-5">
-      <CursoOrderSummary
-        course={course}
-        isWorkshop={isWorkshop}
-        workshopInfo={workshopInfo}
-        appliedCoupon={coupon.appliedCoupon}
-      />
+    <section className="min-w-0 space-y-5" aria-labelledby="course-payment-heading">
+      <h2 id="course-payment-heading" className="text-lg font-bold text-foreground">Métodos de pago</h2>
 
-      <CheckoutCouponField
-        inputId="curso-coupon"
-        couponInput={coupon.couponInput}
-        onCouponInput={coupon.setCouponInput}
-        applied={!!coupon.appliedCoupon}
-        loading={coupon.couponLoading}
-        message={coupon.couponMessage}
-        onApply={coupon.handleApplyCoupon}
-        onRemove={coupon.handleRemoveCoupon}
-      />
-
-      {pay.availableManual.length > 1 && (
+      {pay.availableManual.length > 0 && (
         <PaymentMethodsGrid
           methods={pay.availableManual}
           selectedKey={pay.selectedMethod}
@@ -100,7 +67,7 @@ export function CursoPaymentStep({
         <GatewayDetails
           selectedMethod={pay.selectedMethod}
           config={pay.config}
-          effectivePrice={coupon.effectivePrice}
+          effectivePrice={effectivePrice}
           totalBolivares={pay.totalBolivares}
           effectiveBcvRate={pay.effectiveBcvRate}
           bcvLoading={pay.bcvLoading}
@@ -109,8 +76,6 @@ export function CursoPaymentStep({
           onReference={pay.setReference}
           phoneNumber={pay.phoneNumber}
           onPhoneNumber={pay.setPhoneNumber}
-          whatsappNumber={pay.whatsappNumber}
-          onWhatsappNumber={pay.setWhatsappNumber}
           whatsappMarketing={pay.whatsappMarketing}
           onWhatsappMarketing={pay.setWhatsappMarketing}
           receiptImage={pay.receiptImage}
@@ -118,17 +83,19 @@ export function CursoPaymentStep({
           uploadingReceipt={pay.uploadingReceipt}
           onUpload={onReceiptUpload}
           loading={loading}
-          onSubmit={onPaymentSubmit}
           onZoomQr={pay.setZoomQrUrl}
           submitLabel={submitLabel}
+          submitDisabled={couponLoading}
+          submitFeedback={submitFeedback}
         />
       </GatewayPanel>
-    </div>
+    </section>
   );
 }
 
 export function CursoSuccessStep({
   course,
+  inscriptionId,
   isWorkshop,
   workshopInfo,
   selectedMethod,
@@ -137,6 +104,7 @@ export function CursoSuccessStep({
   appliedCoupon,
 }: {
   course: { id: string; title: string };
+  inscriptionId: string;
   isWorkshop: boolean;
   workshopInfo?: WorkshopDetails;
   selectedMethod: string;
@@ -147,12 +115,11 @@ export function CursoSuccessStep({
   return (
     <CheckoutSuccessPanel
       description={
-        <p>
-          Hemos registrado tu pago para <strong>{course.title}</strong>.
-        </p>
+        <p>Recibimos el comprobante para <strong>{course.title}</strong>.</p>
       }
       details={
         <>
+          <SuccessDetailRow label="Orden:" value={<span className="break-all font-mono">{inscriptionId}</span>} />
           <SuccessDetailRow label="Programa:" value={course.title} />
           <SuccessDetailRow
             label="Modalidad:"
