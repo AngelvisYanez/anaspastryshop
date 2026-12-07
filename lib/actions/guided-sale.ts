@@ -8,6 +8,7 @@ import { auth } from "@/lib/auth";
 import { accountSetupBinding } from "@/lib/account-setup";
 import { guidedAmount, guidedPaymentMethods, guidedReceiptError, normalizeGuidedEmail, sellableFormations } from "@/lib/guided-sale";
 import { prisma } from "@/lib/prisma";
+import { getSiteUrl } from "@/lib/site-url";
 import { withSerializableRetry } from "@/lib/serializable-transaction";
 import { normalizeWhatsAppNumber } from "@/lib/whatsapp-notifications";
 
@@ -145,7 +146,8 @@ export async function registerGuidedSale(formData: FormData) {
     revalidatePath("/dashboard/logs");
     revalidatePath("/dashboard/mis-cursos");
     revalidatePath(`/cursos/${courseId}`);
-    return { sale: result.sale, setupPath: token ? `/restablecer-contrasena?token=${encodeURIComponent(token)}` : null };
+    const setupUrl = token ? `${getSiteUrl()}/restablecer-contrasena?token=${encodeURIComponent(token)}` : null;
+    return { sale: result.sale, setupUrl };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return { error: "La cuenta cambió mientras registrabas la venta. Consulta el correo nuevamente." };

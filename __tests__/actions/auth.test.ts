@@ -37,6 +37,7 @@ vi.mock("@/lib/rate-limit", () => ({
 }));
 
 import { prisma } from "@/lib/prisma";
+import { sendPasswordResetEmail } from "@/lib/email";
 import { rateLimit } from "@/lib/rate-limit";
 import { accountSetupBinding } from "@/lib/account-setup";
 import {
@@ -209,7 +210,7 @@ describe("requestPasswordReset", () => {
     expect(mockPrisma.passwordResetToken.create).not.toHaveBeenCalled();
   });
 
-  it("crea token si el usuario existe", async () => {
+  it("crea un token y envía un enlace del dominio público", async () => {
     mockPrisma.user.findUnique.mockResolvedValue({
       id: "u1",
       email: "ana@test.com",
@@ -221,6 +222,11 @@ describe("requestPasswordReset", () => {
       await requestPasswordReset(form({ email: "Ana@Test.com" })),
     ).toEqual({ success: true });
     expect(mockPrisma.passwordResetToken.create).toHaveBeenCalled();
+    expect(sendPasswordResetEmail).toHaveBeenCalledWith(
+      "ana@test.com",
+      "Ana",
+      expect.stringMatching(/^https:\/\/anaspastryshop\.com\/restablecer-contrasena\?token=[a-f0-9]{64}$/),
+    );
   });
 });
 

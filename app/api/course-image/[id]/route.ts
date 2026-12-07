@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma';
+import { normalizeSiteImageUrl } from '@/lib/site-url';
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -10,8 +11,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!course || (course.status !== 'PUBLISHED' && !(course.status === 'SCHEDULED' && course.publishedAt && course.publishedAt <= new Date()))) {
     return new Response(null, { status: 404 });
   }
-  const image = course.image;
-  if (!image) return new Response(null, { status: 404 });
+  if (!course.image) return new Response(null, { status: 404 });
+  const image = normalizeSiteImageUrl(course.image);
   if (/^https?:\/\//i.test(image)) return Response.redirect(image);
   if (image.startsWith('/')) return Response.redirect(new URL(image, request.url));
 

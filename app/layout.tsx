@@ -42,13 +42,6 @@ const serifFont = Playfair_Display({
 
 const siteUrl = getSiteUrl();
 
-let metadataBase: URL;
-try {
-  metadataBase = new URL(siteUrl);
-} catch {
-  metadataBase = new URL("https://anaspastryshop.com");
-}
-
 const pageDefaults = buildPageMetadata({
   title: DEFAULT_TITLE,
   description: DEFAULT_DESCRIPTION,
@@ -57,7 +50,7 @@ const pageDefaults = buildPageMetadata({
 });
 
 export const metadata: Metadata = {
-  metadataBase,
+  metadataBase: new URL(siteUrl),
   ...pageDefaults,
   title: {
     default: DEFAULT_TITLE,

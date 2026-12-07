@@ -7,13 +7,12 @@ import { logActivity } from "@/lib/logger";
 import { rateLimit } from "@/lib/rate-limit";
 import { accountSetupBinding } from "@/lib/account-setup";
 import { withSerializableRetry } from "@/lib/serializable-transaction";
+import { getSiteUrl } from "@/lib/site-url";
 import {
   sendWelcomeEmail,
   sendPasswordResetEmail,
   sendAdminNewUserEmail,
 } from "@/lib/email";
-
-const BASE_URL = process.env.NEXTAUTH_URL ?? "https://anaspastryshop.com";
 
 // react-doctor-disable-next-line react-doctor/server-auth-actions -- public sign-up by design; role is hardcoded to "USER", input is validated and rate limited
 export async function registerUser(formData: FormData) {
@@ -138,7 +137,7 @@ export async function requestPasswordReset(formData: FormData) {
       data: { token, email, expiresAt },
     });
 
-    const resetUrl = `${BASE_URL}/restablecer-contrasena?token=${token}`;
+    const resetUrl = `${getSiteUrl()}/restablecer-contrasena?token=${token}`;
     sendPasswordResetEmail(user.email, user.name, resetUrl).catch(() => {});
 
     return { success: true };

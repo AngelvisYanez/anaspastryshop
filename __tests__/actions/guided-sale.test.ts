@@ -51,7 +51,7 @@ describe("guided sale", () => {
   it("creates the student, approved enrollment, receipt and account setup link", async () => {
     const result = await registerGuidedSale(await saleForm());
     expect(result.sale).toEqual({ id: "i1", email: "alumna@example.test", student: "Ana", course: "Repostería" });
-    expect(result.setupPath).toMatch(/^\/restablecer-contrasena\?token=[a-f0-9]{64}$/);
+    expect(result.setupUrl).toMatch(/^https:\/\/anaspastryshop\.com\/restablecer-contrasena\?token=[a-f0-9]{64}$/);
     expect(tx.user.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ name: "Ana", email: "alumna@example.test", role: "USER", isApproved: true, whatsappNumber: "+584121234567" }),
     }));
@@ -72,7 +72,7 @@ describe("guided sale", () => {
   it("uses an existing account without changing its details or generating a setup link", async () => {
     tx.user.findUnique.mockResolvedValue(student);
     const result = await registerGuidedSale(await saleForm({ studentId: "u1", name: "", whatsapp: "" }));
-    expect(result.setupPath).toBeNull();
+    expect(result.setupUrl).toBeNull();
     expect(tx.user.create).not.toHaveBeenCalled();
     expect(tx.passwordResetToken.create).not.toHaveBeenCalled();
     expect(tx.inscription.create).toHaveBeenCalledOnce();

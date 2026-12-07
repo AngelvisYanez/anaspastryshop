@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { getSiteUrl } from "@/lib/site-url";
 import { stripe } from "@/lib/stripe";
 
 export async function POST(req: Request) {
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Ya tienes acceso a este curso" }, { status: 400 });
   }
 
-  const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
+  const baseUrl = getSiteUrl();
 
   try {
     const checkoutSession = await stripe.checkout.sessions.create({

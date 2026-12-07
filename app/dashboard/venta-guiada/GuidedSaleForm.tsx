@@ -108,7 +108,7 @@ export default function GuidedSaleForm({ courses }: { courses: Course[] }) {
       const result = await registerGuidedSale(data);
       if (!result.sale) setError(result.error ?? "No se pudo registrar la venta.");
       else {
-        setComplete({ sale: result.sale, setupUrl: result.setupPath ? new URL(result.setupPath, window.location.origin).href : null });
+        setComplete({ sale: result.sale, setupUrl: result.setupUrl });
         setReceipt(null);
       }
     } catch {

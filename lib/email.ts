@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { prisma } from "@/lib/prisma";
+import { getSiteUrl } from "@/lib/site-url";
 
 let _resend: Resend | null = null;
 function getResend(): Resend {
@@ -9,7 +10,7 @@ function getResend(): Resend {
 const FROM =
   process.env.RESEND_FROM_EMAIL ??
   "Ana's Pastry Shop <noreply@anaspastryshop.com>";
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? process.env.NEXTAUTH_URL ?? "https://anaspastryshop.com";
+const BASE_URL = getSiteUrl();
 const ANAIS_ADMIN_EMAIL = "admin@anaspastryshop.com";
 const ANAIS_NOTIFICATION_EMAIL = "anaspastryshopvzla2026@gmail.com";
 

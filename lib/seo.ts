@@ -1,22 +1,11 @@
 import type { Metadata } from "next";
+import { getSiteUrl } from "@/lib/site-url";
 import {
   WORKSHOP_LOCATION,
   WORKSHOP_LOCATION_SHORT,
 } from "@/lib/utils/workshop";
 
-/** URL canónica del sitio (sin slash final). */
-export function getSiteUrl(): string {
-  const raw =
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    process.env.NEXTAUTH_URL ||
-    "https://anaspastryshop.com";
-  try {
-    return new URL(raw).origin;
-  } catch {
-    return "https://anaspastryshop.com";
-  }
-}
+export { getSiteUrl };
 
 export const SITE_NAME = "Ana's Pastry Shop";
 export const SITE_LEGAL_NAME = "Ana's Pastry Shop — Anais Flores";
