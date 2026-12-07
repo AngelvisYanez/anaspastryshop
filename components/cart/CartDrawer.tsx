@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { X, ShoppingBag, Trash2, ArrowRight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { X, ShoppingBag, Trash2, ArrowRight, LoaderCircle } from "lucide-react";
 import { useCart } from "./CartContext";
 
 export default function CartDrawer() {
   const { items, isOpen, total, closeCart, removeItem, clearBag } = useCart();
+  const router = useRouter();
+  const [openingCheckout, startCheckout] = useTransition();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -23,6 +26,7 @@ export default function CartDrawer() {
   }, [isOpen, closeCart]);
 
   const itemsQuery = items.map((i) => i.id).join(",");
+  const checkoutHref = `/pagar/bolsa?items=${encodeURIComponent(itemsQuery)}`;
 
   return (
     <>
@@ -150,11 +154,24 @@ export default function CartDrawer() {
             </div>
 
             <Link
-              href={`/pagar/bolsa?items=${encodeURIComponent(itemsQuery)}`}
-              onClick={closeCart}
-              className="w-full bg-accent-solid hover:bg-accent-solid-hover text-white py-4 rounded-2xl font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-accent-solid/25 transition hover:shadow-accent-solid/40"
+              href={checkoutHref}
+              onNavigate={(event) => {
+                event.preventDefault();
+                if (openingCheckout) return;
+                startCheckout(() => {
+                  router.push(checkoutHref);
+                  closeCart();
+                });
+              }}
+              aria-disabled={openingCheckout || undefined}
+              className="w-full bg-accent-solid hover:bg-accent-solid-hover text-white py-4 rounded-2xl font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-accent-solid/25 transition hover:shadow-accent-solid/40 aria-disabled:cursor-wait"
             >
-              Finalizar Compra <ArrowRight size={16} />
+              <span role="status">{openingCheckout ? "Abriendo el pago…" : "Finalizar Compra"}</span>
+              {openingCheckout ? (
+                <LoaderCircle size={16} className="motion-safe:animate-spin" aria-hidden="true" />
+              ) : (
+                <ArrowRight size={16} aria-hidden="true" />
+              )}
             </Link>
 
             <button

@@ -9,6 +9,7 @@ import { parseWorkshopDetails } from "@/lib/utils/workshop";
 import { bagIdLookupOr, resolveBagCourse } from "@/lib/utils/bagCourseLookup";
 import { MetaTrackEvent } from "@/components/MetaTrackEvent";
 import CheckoutBolsa from "./CheckoutBolsa";
+import BolsaLoading from "./loading";
 
 type SearchParams = Promise<{ items?: string | string[] }>;
 
@@ -56,18 +57,18 @@ async function BolsaCheckoutContent({ searchParams }: { searchParams: SearchPara
   }
 
   const userId = session?.user?.id;
-  const [approved, profile] = userId
-    ? await Promise.all([
-        prisma.inscription.findMany({
-          where: { userId, cursoId: { in: courseRows.map((course) => course.id) }, status: "APPROVED" },
-          select: { cursoId: true },
-        }),
-        prisma.user.findUnique({
-          where: { id: userId },
-          select: { email: true, whatsappNumber: true },
-        }),
-      ])
-    : [[], null];
+  const courseIds = courseRows.map((course) => course.id);
+  const [images, approved, profile] = await Promise.all([
+    getCompactCourseImages(courseIds),
+    userId ? prisma.inscription.findMany({
+      where: { userId, cursoId: { in: courseIds }, status: "APPROVED" },
+      select: { cursoId: true },
+    }) : [],
+    userId ? prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, whatsappNumber: true },
+    }) : null,
+  ]);
 
   const approvedIds = new Set(approved.map((entry) => entry.cursoId));
   const payable = courseRows.filter((course) => !approvedIds.has(course.id));
@@ -75,7 +76,6 @@ async function BolsaCheckoutContent({ searchParams }: { searchParams: SearchPara
     redirect("/mis-cursos");
   }
 
-  const images = await getCompactCourseImages(payable.map((course) => course.id));
   const courses = payable.map((course) => {
     const { isWorkshop } = parseWorkshopDetails(course.content, course.isLive, course.title);
     return {
@@ -119,13 +119,7 @@ async function BolsaCheckoutContent({ searchParams }: { searchParams: SearchPara
 
 export default function Page({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center">
-          <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" />
-        </div>
-      }
-    >
+    <Suspense fallback={<BolsaLoading />}>
       <BolsaCheckoutContent searchParams={searchParams} />
     </Suspense>
   );

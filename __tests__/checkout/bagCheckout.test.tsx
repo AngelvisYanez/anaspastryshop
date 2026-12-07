@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next-auth/react", () => ({ signIn: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/lib/actions/auth", () => ({ registerUser: vi.fn() }));
 vi.mock("@/lib/actions/coupons", () => ({ validateCoupon: vi.fn() }));
 vi.mock("@/lib/actions/inscription", () => ({ createBulkCourseInscriptions: vi.fn() }));
@@ -82,7 +82,31 @@ beforeEach(() => {
 describe("checkout de la bolsa", () => {
   it("envía ambas formaciones al checkout desde el botón de la bolsa", () => {
     const html = renderToStaticMarkup(<CartDrawer />);
-    expect(html).toMatch(/href="\/pagar\/bolsa\?items=merengue-italiano%2Ccake-de-pina"[^>]*>Finalizar Compra/);
+    expect(html).toMatch(/href="\/pagar\/bolsa\?items=merengue-italiano%2Ccake-de-pina"[^>]*><span role="status">Finalizar Compra/);
+  });
+
+  it("muestra el estado de carga mientras espera los cursos", async () => {
+    let finishQuery!: (courses: typeof rows) => void;
+    mocks.findCourses.mockReturnValueOnce(new Promise<typeof rows>((resolve) => {
+      finishQuery = resolve;
+    }));
+    const stream = await renderToReadableStream(
+      <div>
+        <Page searchParams={Promise.resolve({ items: "merengue-italiano" })} />
+      </div>,
+    );
+    const reader = stream.getReader();
+    const firstChunk = await reader.read();
+    finishQuery(rows);
+    const decoder = new TextDecoder();
+    let checkout = "";
+    for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
+      checkout += decoder.decode(chunk.value, { stream: true });
+    }
+    checkout += decoder.decode();
+
+    expect(new TextDecoder().decode(firstChunk.value)).toContain("Cargando tu bolsa");
+    expect(checkout).toContain("Soy cliente nuevo");
   });
 
   it("carga todas las formaciones sin pedir imágenes pesadas y muestra las dos opciones de cuenta", async () => {
@@ -117,7 +141,7 @@ describe("checkout de la bolsa", () => {
 
     const html = await renderBag("merengue-italiano,cake-de-pina");
 
-    expect(mocks.getImages).toHaveBeenCalledWith(["course-2"]);
+    expect(mocks.getImages).toHaveBeenCalledWith(["course-2", "course-1"]);
     expect(html).toContain("alumna@example.com");
     expect(html).toContain('value="+584121234567"');
     expect(html).toContain("Se retiró una formación del total");
