@@ -3,21 +3,20 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
 import { ChevronLeft } from "lucide-react";
 import { createCourseInscription, type PaymentMethod } from "@/lib/actions/inscription";
 import type { WorkshopDetails } from "@/lib/utils/workshop";
 import { ZoomQrDialog } from "@/components/ZoomQrDialog";
 import { useCheckoutPayment } from "@/components/checkout/useCheckoutPayment";
 import { useCheckoutCoupon } from "@/components/checkout/useCheckoutCoupon";
-import { registerAndSignInForCheckout } from "@/components/checkout/useCheckoutRegister";
+import { registerAndSignInForCheckout, signInForCheckout } from "@/components/checkout/useCheckoutRegister";
 import { CheckoutWhatsAppField } from "@/components/checkout/CheckoutRegisterForm";
 import { CheckoutCouponField } from "@/components/checkout/CheckoutCouponField";
 import { CheckoutErrorBanner } from "@/components/checkout/CheckoutErrorBanner";
 import { validateManualPayment } from "@/components/checkout/validateManualPayment";
 import { MetaTrackEvent } from "@/components/MetaTrackEvent";
 import { CursoPaymentStep, CursoSuccessStep } from "./CursoCheckoutSteps";
-import { CursoAccountTabs, type AccountMode } from "./CursoAccountTabs";
+import { CheckoutAccountTabs, type AccountMode } from "@/components/checkout/CheckoutAccountTabs";
 import { CursoOrderSummary } from "./CursoOrderSummary";
 
 interface CourseProps {
@@ -66,18 +65,12 @@ export default function CheckoutCurso({
       setLoading(true);
       setLoginError(null);
       try {
-        const result = await signIn("credentials", {
-          email: String(form.get("identifier") ?? "").trim(),
-          password: String(form.get("loginPassword") ?? ""),
-          redirect: false,
-        });
-        if (!result?.ok || result.error) {
-          setLoginError("Revisa tu correo o usuario y contraseña e inténtalo de nuevo.");
+        const error = await signInForCheckout(form);
+        if (error) {
+          setLoginError(error);
           return;
         }
         startRefresh(() => router.refresh());
-      } catch {
-        setLoginError("No pudimos iniciar sesión. Revisa tu conexión e inténtalo de nuevo.");
       } finally {
         submitting.current = false;
         setLoading(false);
@@ -216,7 +209,7 @@ export default function CheckoutCurso({
                     <CheckoutWhatsAppField key={account.email} id="curso-whatsapp" defaultValue={account.whatsappNumber} />
                   </>
                 ) : (
-                  <CursoAccountTabs mode={mode} onChange={setMode} loading={loading || refreshing} loginError={loginError} />
+                  <CheckoutAccountTabs idPrefix="curso" mode={mode} onChange={setMode} loading={loading || refreshing} loginError={loginError} />
                 )}
               </section>
 

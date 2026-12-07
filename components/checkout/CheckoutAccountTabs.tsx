@@ -14,7 +14,8 @@ export type AccountMode = (typeof tabs)[number]["mode"];
 
 const inputClassName = "w-full rounded-2xl border border-card-border bg-background px-4 py-4 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-accent";
 
-export function CursoAccountTabs({ mode, onChange, loading, loginError }: {
+export function CheckoutAccountTabs({ idPrefix, mode, onChange, loading, loginError }: {
+  idPrefix: string;
   mode: AccountMode;
   onChange: (mode: AccountMode) => void;
   loading: boolean;
@@ -59,7 +60,7 @@ export function CursoAccountTabs({ mode, onChange, loading, loginError }: {
         <fieldset disabled={showingLogin} className="min-w-0 space-y-4">
           <legend className="sr-only">Datos de registro</legend>
           <p className="text-sm text-muted">Crearemos tu cuenta al enviar el comprobante. Podrás usarla para acceder a tus cursos.</p>
-          <CheckoutAccountFields idPrefix="curso" passwordLabel="Crea tu contraseña" />
+          <CheckoutAccountFields idPrefix={idPrefix} passwordLabel="Crea tu contraseña" />
         </fieldset>
       </div>
 

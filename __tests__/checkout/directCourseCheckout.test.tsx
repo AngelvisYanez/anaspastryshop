@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { signIn } from "next-auth/react";
 import { describe, expect, it, vi } from "vitest";
 import CheckoutCurso from "@/app/pagar/curso/[id]/CheckoutCurso";
-import { CursoAccountTabs } from "@/app/pagar/curso/[id]/CursoAccountTabs";
+import { CheckoutAccountTabs } from "@/components/checkout/CheckoutAccountTabs";
 import { registerAndSignInForCheckout } from "@/components/checkout/useCheckoutRegister";
 import { registerUser } from "@/lib/actions/auth";
 
@@ -50,7 +50,7 @@ describe("compra directa de un curso", () => {
 
   it("pide solo las credenciales de acceso en la pestaña de cuentas existentes", () => {
     const html = renderToStaticMarkup(
-      <CursoAccountTabs mode="login" onChange={() => {}} loading={false} loginError={null} />,
+      <CheckoutAccountTabs idPrefix="curso" mode="login" onChange={() => {}} loading={false} loginError={null} />,
     );
     expect(html).toMatch(/autocomplete="username"/i);
     expect(html).toMatch(/autocomplete="current-password"/i);

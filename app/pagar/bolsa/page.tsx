@@ -1,119 +1,123 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { redirect } from "next/navigation";
-import CheckoutBolsa from "./CheckoutBolsa";
+import { getCompactCourseImages } from "@/lib/data/compact-course-images";
+import { courseImageUrl } from "@/lib/data/course-image-url";
+import { resolveCourseCover } from "@/lib/data/onlineCourseCovers";
 import { parseWorkshopDetails } from "@/lib/utils/workshop";
-import { bagIdLookupOr, courseMatchesBagId } from "@/lib/utils/bagCourseLookup";
+import { bagIdLookupOr, resolveBagCourse } from "@/lib/utils/bagCourseLookup";
+import { MetaTrackEvent } from "@/components/MetaTrackEvent";
+import CheckoutBolsa from "./CheckoutBolsa";
+
+type SearchParams = Promise<{ items?: string | string[] }>;
 
 export const metadata = {
   title: "Pago de tu Bolsa",
   description: "Finaliza el pago de todos los cursos online y workshops presenciales de tu bolsa.",
 };
 
-async function BolsaCheckoutContent({
-  searchParams,
-}: {
-  searchParams: Promise<{ items?: string }>;
-}) {
-  const { items: itemsParam } = await searchParams;
-
-  if (!itemsParam) {
+async function BolsaCheckoutContent({ searchParams }: { searchParams: SearchParams }) {
+  const { items } = await searchParams;
+  if (typeof items !== "string") {
     redirect("/cursos");
   }
 
-  let userId: string | undefined;
-  try {
-    const session = await auth();
-    userId = session?.user?.id;
-  } catch (err) {
-    console.error("[pagar/bolsa] auth unavailable:", err);
-  }
-
-  const requestedIds = [
-    ...new Set(
-      itemsParam
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
-    ),
-  ];
-
+  const requestedIds = [...new Set(items.split(",").map((id) => id.trim()).filter(Boolean))];
   if (requestedIds.length === 0) {
     redirect("/cursos");
   }
 
-  const lookup = bagIdLookupOr(requestedIds);
-  const coursesDB = await prisma.curso.findMany({
-    where: { OR: lookup },
-    include: {
-      instructor: {
-        select: { name: true, image: true },
+  const [session, coursesDB] = await Promise.all([
+    auth().catch((error) => {
+      console.error("[pagar/bolsa] auth unavailable:", error);
+      return null;
+    }),
+    prisma.curso.findMany({
+      where: { OR: bagIdLookupOr(requestedIds) },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        price: true,
+        content: true,
+        isLive: true,
+        updatedAt: true,
       },
-    },
-  });
+    }),
+  ]);
 
-  const orderedCourseRows = requestedIds.flatMap((id) =>
-    coursesDB.filter((c) => courseMatchesBagId(c, id))
-  );
-  const courseRows = [...new Map(orderedCourseRows.map((c) => [c.id, c])).values()];
-  const activeCourseIds = courseRows.map((c) => c.id);
-
-  const userInscriptions =
-    userId && activeCourseIds.length > 0
-      ? await prisma.inscription.findMany({
-          where: {
-            userId,
-            cursoId: { in: activeCourseIds },
-            status: { in: ["PENDING", "APPROVED"] },
-          },
-          select: { cursoId: true, status: true },
-        })
-      : [];
-
-  const inscribed = new Map<string, string>();
-  userInscriptions.forEach((i) => {
-    if (i.cursoId) inscribed.set(i.cursoId, i.status);
-  });
-
-  const courses = courseRows.map((course) => ({
-    id: course.id,
-    title: course.title,
-    description: course.description,
-    price: course.price,
-    image: course.image,
-    category: course.category,
-    totalHours: course.totalHours,
-    totalClasses: course.totalClasses,
-    isWorkshop: parseWorkshopDetails(course.content, course.isLive, course.title).isWorkshop,
-    hasApproved: inscribed.get(course.id) === "APPROVED",
-    alreadyPending: inscribed.get(course.id) === "PENDING",
-  }));
-
-  const notApproved = courses.filter((c) => !c.hasApproved);
-
-  if (courses.length === 0) {
+  const orderedCourseRows = requestedIds
+    .map((id) => resolveBagCourse(coursesDB, id))
+    .filter((course) => course !== undefined);
+  const courseRows = [...new Map(orderedCourseRows.map((course) => [course.id, course])).values()];
+  if (courseRows.length === 0) {
     redirect("/cursos");
   }
 
-  if (notApproved.length === 0) {
+  const userId = session?.user?.id;
+  const [approved, profile] = userId
+    ? await Promise.all([
+        prisma.inscription.findMany({
+          where: { userId, cursoId: { in: courseRows.map((course) => course.id) }, status: "APPROVED" },
+          select: { cursoId: true },
+        }),
+        prisma.user.findUnique({
+          where: { id: userId },
+          select: { email: true, whatsappNumber: true },
+        }),
+      ])
+    : [[], null];
+
+  const approvedIds = new Set(approved.map((entry) => entry.cursoId));
+  const payable = courseRows.filter((course) => !approvedIds.has(course.id));
+  if (payable.length === 0) {
     redirect("/mis-cursos");
   }
 
+  const images = await getCompactCourseImages(payable.map((course) => course.id));
+  const courses = payable.map((course) => {
+    const { isWorkshop } = parseWorkshopDetails(course.content, course.isLive, course.title);
+    return {
+      id: course.id,
+      title: course.title,
+      price: course.price,
+      isWorkshop,
+      image: resolveCourseCover({
+        title: course.title,
+        slug: course.slug ?? undefined,
+        image: courseImageUrl(course.id, images.get(course.id), course.updatedAt),
+        isWorkshop,
+      }),
+    };
+  });
+
   return (
-    <CheckoutBolsa
-      courses={notApproved}
-      skippedApproved={courses.length - notApproved.length}
-      initialLoggedIn={Boolean(userId)}
-    />
+    <>
+      <MetaTrackEvent
+        event="InitiateCheckout"
+        params={{
+          value: courses.reduce((sum, course) => sum + course.price, 0),
+          currency: "USD",
+          content_type: "product",
+          content_ids: courses.map((course) => course.id),
+          num_items: courses.length,
+        }}
+      />
+      <CheckoutBolsa
+        key={JSON.stringify(courses.map(({ id, price }) => [id, price]))}
+        courses={courses}
+        skippedApproved={courseRows.length - courses.length}
+        initialAccount={profile ? {
+          email: profile.email,
+          whatsappNumber: profile.whatsappNumber ?? undefined,
+        } : undefined}
+      />
+    </>
   );
 }
 
-export default function Page({
-  searchParams,
-}: {
-  searchParams: Promise<{ items?: string }>;
-}) {
+export default function Page({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Suspense
       fallback={

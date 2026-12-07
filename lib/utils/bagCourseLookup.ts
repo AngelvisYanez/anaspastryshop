@@ -43,3 +43,24 @@ export function courseMatchesBagId(
   }
   return false;
 }
+
+export function resolveBagCourse<T extends { id: string; slug?: string | null; content?: string | null }>(
+  courses: T[],
+  bagId: string,
+): T | undefined {
+  const id = bagId.trim();
+  if (!id) return undefined;
+
+  const exact = courses.find((course) => course.id === id)
+    ?? courses.find((course) => course.slug === id);
+  if (exact) return exact;
+
+  if (id.startsWith("workshop-")) {
+    const legacySlug = id.slice("workshop-".length);
+    const workshop = courses.find((course) => course.slug === legacySlug);
+    if (workshop) return workshop;
+  }
+
+  const matches = courses.filter((course) => courseMatchesBagId(course, id));
+  return matches.length === 1 ? matches[0] : undefined;
+}

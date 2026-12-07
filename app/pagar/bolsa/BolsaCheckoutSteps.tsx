@@ -2,10 +2,10 @@
 
 import type { CouponResult } from "@/lib/actions/coupons";
 import GatewayDetails from "./GatewayDetails";
-import { BolsaOrderSummary, type BagCourse } from "./BolsaOrderSummary";
+import type { BagCourse } from "./BolsaOrderSummary";
 import { PaymentMethodsGrid } from "@/components/PaymentMethodsGrid";
 import { GatewayPanel } from "@/components/GatewayPanel";
-import { CheckoutCouponField } from "@/components/checkout/CheckoutCouponField";
+import type { useCheckoutPayment } from "@/components/checkout/useCheckoutPayment";
 import { MANUAL_PROVIDERS } from "@/components/checkout/manualProviders";
 import {
   CheckoutSuccessPanel,
@@ -13,83 +13,26 @@ import {
 } from "@/components/checkout/CheckoutSuccessPanel";
 import { BookOpen } from "lucide-react";
 
-type PaySlice = {
-  availableManual: { key: string; label: string; badge: string; Icon: React.ElementType }[];
-  selectedMethod: string;
-  setSelectedMethod: (v: string) => void;
-  gatewaysLoading: boolean;
-  activeGateway: unknown;
-  config: Record<string, string>;
-  totalBolivares: number | null;
-  effectiveBcvRate: number | null;
-  bcvLoading: boolean;
-  bcvDate: string | null;
-  reference: string;
-  setReference: (v: string) => void;
-  phoneNumber: string;
-  setPhoneNumber: (v: string) => void;
-  whatsappNumber: string;
-  setWhatsappNumber: (v: string) => void;
-  whatsappMarketing: boolean;
-  setWhatsappMarketing: (v: boolean) => void;
-  receiptImage: string | null;
-  setReceiptImage: (v: string | null) => void;
-  uploadingReceipt: boolean;
-  setZoomQrUrl: (v: string | null) => void;
-};
-
 export function BolsaPaymentStep({
-  courses,
-  total,
-  coupon,
+  effectivePrice,
+  couponLoading,
   pay,
   loading,
   submitLabel,
   onReceiptUpload,
-  onPaymentSubmit,
+  submitFeedback,
 }: {
-  courses: BagCourse[];
-  total: number;
-  coupon: {
-    couponInput: string;
-    setCouponInput: (v: string) => void;
-    appliedCoupon: CouponResult | null;
-    couponLoading: boolean;
-    couponMessage: { text: string; success: boolean } | null;
-    effectivePrice: number;
-    handleApplyCoupon: () => void;
-    handleRemoveCoupon: () => void;
-  };
-  pay: PaySlice;
+  effectivePrice: number;
+  couponLoading: boolean;
+  pay: ReturnType<typeof useCheckoutPayment>;
   loading: boolean;
   submitLabel: string;
   onReceiptUpload: (file: File) => void;
-  onPaymentSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  submitFeedback: React.ReactNode;
 }) {
   return (
-    <div className="space-y-5">
-      <BolsaOrderSummary
-        courses={courses}
-        total={total}
-        effectivePrice={coupon.effectivePrice}
-        appliedCoupon={coupon.appliedCoupon}
-      />
-
-      <CheckoutCouponField
-        inputId="bolsa-coupon"
-        couponInput={coupon.couponInput}
-        onCouponInput={coupon.setCouponInput}
-        applied={!!coupon.appliedCoupon}
-        loading={coupon.couponLoading}
-        message={coupon.couponMessage}
-        onApply={coupon.handleApplyCoupon}
-        onRemove={coupon.handleRemoveCoupon}
-        onUsePromo={
-          courses.length >= 2
-            ? () => coupon.setCouponInput("TODOSLOSCURSOS")
-            : undefined
-        }
-      />
+    <section className="min-w-0 space-y-5" aria-labelledby="bag-payment-heading">
+      <h2 id="bag-payment-heading" className="text-lg font-bold text-foreground">Métodos de pago</h2>
 
       {pay.availableManual.length > 1 && (
         <PaymentMethodsGrid
@@ -103,7 +46,7 @@ export function BolsaPaymentStep({
         <GatewayDetails
           selectedMethod={pay.selectedMethod}
           config={pay.config}
-          effectivePrice={coupon.effectivePrice}
+          effectivePrice={effectivePrice}
           totalBolivares={pay.totalBolivares}
           effectiveBcvRate={pay.effectiveBcvRate}
           bcvLoading={pay.bcvLoading}
@@ -112,8 +55,6 @@ export function BolsaPaymentStep({
           onReference={pay.setReference}
           phoneNumber={pay.phoneNumber}
           onPhoneNumber={pay.setPhoneNumber}
-          whatsappNumber={pay.whatsappNumber}
-          onWhatsappNumber={pay.setWhatsappNumber}
           whatsappMarketing={pay.whatsappMarketing}
           onWhatsappMarketing={pay.setWhatsappMarketing}
           receiptImage={pay.receiptImage}
@@ -121,12 +62,13 @@ export function BolsaPaymentStep({
           uploadingReceipt={pay.uploadingReceipt}
           onUpload={onReceiptUpload}
           loading={loading}
-          onSubmit={onPaymentSubmit}
           onZoomQr={pay.setZoomQrUrl}
           submitLabel={submitLabel}
+          submitDisabled={couponLoading}
+          submitFeedback={submitFeedback}
         />
       </GatewayPanel>
-    </div>
+    </section>
   );
 }
 
