@@ -16,7 +16,7 @@ export const transaction = (callback) => db.transaction(callback);
 const serialize = (value) => JSON.stringify(value, BufferJSON.replacer);
 const deserialize = (value) => JSON.parse(JSON.stringify(value), BufferJSON.reviver);
 
-export async function usePostgresAuthState(instance) {
+export async function loadPostgresAuthState(instance) {
   const rows = await query('SELECT "payload" FROM "WhatsAppAuthState" WHERE "instance"=$1 AND "key"=$2', instance, 'creds');
   const creds = rows[0] ? deserialize(rows[0].payload) : initAuthCreds();
   return {

@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { clientKey, rateLimit } from "@/lib/rate-limit";
-import { insightPath, INSIGHTS_BATCH_SIZE, isInsightEvent } from "@/lib/site-insights";
+import { insightPath, INSIGHTS_BATCH_SIZE, isInsightEvent, type InsightEvent } from "@/lib/site-insights";
 
 const MAX_BODY_BYTES = 4096;
 
@@ -51,9 +51,16 @@ export async function POST(request: Request) {
   if (!eventStore) return new Response(null, { status: 503 });
 
   const { mobile, events } = payload;
+  const uniqueEvents = new Map<string, InsightEvent>();
+  for (const event of events) {
+    const key = event.kind === "PAGE_VIEW" ? event.kind :
+      event.kind === "SECTION_VIEW" ? `${event.kind}:${event.section}` :
+      `${event.kind}:${event.section}:${event.cell}`;
+    uniqueEvents.set(key, event);
+  }
   try {
     await eventStore.createMany({
-      data: events.map((event) => ({
+      data: Array.from(uniqueEvents.values(), (event) => ({
         path,
         mobile,
         kind: event.kind,

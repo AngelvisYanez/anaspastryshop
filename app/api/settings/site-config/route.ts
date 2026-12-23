@@ -1,9 +1,19 @@
 import { NextResponse } from "next/server";
+import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
+const SITE_CONFIG_TAG = "site-config";
+
+async function getSiteConfig() {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(SITE_CONFIG_TAG);
+  return prisma.siteConfig.findFirst();
+}
+
 export async function GET() {
-  const config = await prisma.siteConfig.findFirst();
+  const config = await getSiteConfig();
   return NextResponse.json(config ?? {
     siteName: "Ana's Pastry Shop",
     ctaText: "Ver Talleres Presenciales",
@@ -35,5 +45,6 @@ export async function PUT(req: Request) {
     ? await prisma.siteConfig.update({ where: { id: config.id }, data })
     : await prisma.siteConfig.create({ data });
 
+  revalidateTag(SITE_CONFIG_TAG, { expire: 0 });
   return NextResponse.json(updated);
 }

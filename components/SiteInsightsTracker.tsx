@@ -8,6 +8,7 @@ import {
 } from "@/lib/site-insights";
 
 const sectionSelector = "[data-insight-section], main, main section, header, footer";
+const CLICK_COOLDOWN_MS = 2000;
 
 export default function SiteInsightsTracker() {
   const pathname = usePathname();
@@ -22,6 +23,7 @@ export default function SiteInsightsTracker() {
     const viewport = window.matchMedia("(max-width: 767px)");
     const pending: Record<"mobile" | "desktop", InsightEvent[]> = { mobile: [], desktop: [] };
     const seenSections = new Set<string>();
+    const lastClicks = new Map<number, number>();
     let timer: number | undefined;
     let frame = 0;
     let sections = new Map<Element, string>();
@@ -50,10 +52,7 @@ export default function SiteInsightsTracker() {
       else timer ??= window.setTimeout(flush, 1200);
     }
 
-    if (changed) {
-      record({ kind: "PAGE_VIEW" });
-      flush();
-    }
+    if (changed) record({ kind: "PAGE_VIEW" });
 
     // Count a section once when a meaningful strip of it enters the viewport.
     const observer = new IntersectionObserver((entries) => {
@@ -105,7 +104,13 @@ export default function SiteInsightsTracker() {
         Math.floor(event.pageX * HEATMAP_COLUMNS / root.scrollWidth)));
       const row = Math.max(0, Math.min(HEATMAP_ROWS - 1,
         Math.floor(event.pageY * HEATMAP_ROWS / root.scrollHeight)));
-      record({ kind: "CLICK", section, cell: row * HEATMAP_COLUMNS + column });
+      const cell = row * HEATMAP_COLUMNS + column;
+      const key = viewport.matches ? HEATMAP_COLUMNS * HEATMAP_ROWS + cell : cell;
+      const now = performance.now();
+      const previous = lastClicks.get(key);
+      if (previous !== undefined && now - previous < CLICK_COOLDOWN_MS) return;
+      lastClicks.set(key, now);
+      record({ kind: "CLICK", section, cell });
     }
 
     function handleVisibility() {

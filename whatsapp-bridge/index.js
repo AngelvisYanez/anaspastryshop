@@ -2,13 +2,16 @@ import express from 'express';
 import Pino from 'pino';
 import QRCode from 'qrcode';
 import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion } from '@whiskeysockets/baileys';
-import { query, exec, usePostgresAuthState, clearSession } from './store.js';
+import { query, exec, loadPostgresAuthState, clearSession } from './store.js';
+import { createDispatcher } from './dispatch.js';
 
 const port = Number(process.env.PORT || 8080);
 const apiKey = process.env.BRIDGE_API_KEY;
 if (!apiKey) throw new Error('BRIDGE_API_KEY es obligatoria');
 const logger = Pino({ level: process.env.LOG_LEVEL || 'silent' });
 const app = express();
+const DISPATCH_BATCH_SIZE = 20;
+const DISPATCH_FALLBACK_MS = 5 * 60_000;
 app.use(express.json());
 const state = { sock: null, status: 'close', qr: null, pairingCode: null, phone: null, starting: false, stopping: false };
 let reconnectTimer = null;
@@ -21,7 +24,7 @@ async function start() {
   state.starting = true;
   const generation = sessionGeneration;
   try {
-    const { state: auth, saveCreds } = await usePostgresAuthState('default');
+    const { state: auth, saveCreds } = await loadPostgresAuthState('default');
     let version;
     try { version = (await fetchLatestBaileysVersion()).version; } catch { version = undefined; }
     if (state.stopping || generation !== sessionGeneration) return;
@@ -47,7 +50,7 @@ async function start() {
         state.status = 'open'; state.qr = null; state.pairingCode = null;
         state.phone = (sock.user?.id || auth.creds.me?.id)?.split('@')[0]?.split(':')[0] || null;
         await exec('INSERT INTO "WhatsAppConnection" ("instance","linkedAt") VALUES ($1,NOW()) ON CONFLICT ("instance") DO UPDATE SET "linkedAt"=EXCLUDED."linkedAt"', 'default');
-        void dispatch();
+        void dispatch().catch(console.error);
       }
       if (connection === 'close') {
         const wasPairing = state.status === 'pairing';
@@ -64,17 +67,16 @@ async function start() {
   } finally { state.starting = false; }
 }
 
-let dispatching = false;
-async function dispatch() {
-  if (dispatching) return 0;
-  if (state.status !== 'open' || !state.sock) return 0;
-  dispatching = true;
-  try {
+const isConnected = () => state.status === 'open' && Boolean(state.sock);
+
+async function dispatchBatch() {
   let sent = 0;
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < DISPATCH_BATCH_SIZE; i++) {
+    if (!isConnected()) return { sent, more: false };
+    const socket = state.sock;
     const rows = await query(`UPDATE "WhatsAppNotification" SET "status"='sending', "lockedAt"=NOW(), "attempts"="attempts"+1 WHERE "id"=(SELECT "id" FROM "WhatsAppNotification" WHERE "status"='pending' AND "availableAt"<=NOW() ORDER BY "createdAt" FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *`);
     const item = rows[0];
-    if (!item) break;
+    if (!item) return { sent, more: false };
     let sendTimer;
     let timedOut = false;
     try {
@@ -89,8 +91,12 @@ async function dispatch() {
         const allowed = await query('SELECT "id" FROM "User" WHERE "id"=$1 AND "whatsappMarketing"=TRUE AND REGEXP_REPLACE("whatsappNumber",\'[^0-9]\',\'\',\'g\')=$2 AND EXISTS (SELECT 1 FROM "Inscription" WHERE "userId"=$1 AND "status"=\'APPROVED\')', item.userId, item.phone);
         if (!allowed.length) { await exec('UPDATE "WhatsAppNotification" SET "status"=\'cancelled\', "lockedAt"=NULL WHERE "id"=$1', item.id); continue; }
       }
+      if (state.sock !== socket || !isConnected()) {
+        await exec('UPDATE "WhatsAppNotification" SET "status"=\'pending\', "lockedAt"=NULL, "attempts"="attempts"-1 WHERE "id"=$1', item.id);
+        return { sent, more: false };
+      }
       const response = await Promise.race([
-        state.sock.sendMessage(`${item.phone}@s.whatsapp.net`, { text: item.text }),
+        socket.sendMessage(`${item.phone}@s.whatsapp.net`, { text: item.text }),
         new Promise((_, reject) => {
           sendTimer = setTimeout(() => {
             timedOut = true;
@@ -104,14 +110,15 @@ async function dispatch() {
     } catch (error) {
       // A timeout after send can be ambiguous. Leave the item for manual review to avoid duplicate sends.
       await exec('UPDATE "WhatsAppNotification" SET "status"=\'needs_review\', "lastError"=$2, "lockedAt"=NULL WHERE "id"=$1', item.id, String(error?.message || error).slice(0, 500));
-      if (timedOut) break;
+      if (timedOut) return { sent, more: false };
     } finally {
       clearTimeout(sendTimer);
     }
   }
-  return sent;
-  } finally { dispatching = false; }
+  return { sent, more: true };
 }
+
+const dispatch = createDispatcher({ isConnected, runBatch: dispatchBatch, onError: console.error });
 
 app.get('/health', (_req, res) => res.json({ ok: true, connected: state.status === 'open' }));
 app.use((req, res, next) => req.get('apikey') === apiKey ? next() : res.status(401).json({ error: 'No autorizado' }));
@@ -171,4 +178,4 @@ app.post('/dispatch', async (_req, res) => {
 app.listen(port, '0.0.0.0', () => console.log(`WhatsApp bridge listening on ${port}`));
 exec('UPDATE "WhatsAppNotification" SET "status"=\'needs_review\', "lastError"=\'El servicio se reinició durante el envío; revisar antes de reenviar\', "lockedAt"=NULL WHERE "status"=\'sending\'').catch(console.error);
 start().catch((error) => console.error('No se pudo iniciar WhatsApp:', error));
-setInterval(() => { void dispatch().catch(console.error); }, 30000);
+setInterval(() => { void dispatch().catch(console.error); }, DISPATCH_FALLBACK_MS);

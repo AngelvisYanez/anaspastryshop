@@ -5,12 +5,16 @@ import Image from 'next/image';
 
 type BridgeResponse = { state?: string; instance?: { state?: string; phone?: string | null }; qr?: string | null; pairingCode?: string | null; error?: string };
 
+const PAIRING_REFRESH_MS = 5000;
+const PAIRING_POLL_WINDOW_MS = 5 * 60_000;
+
 export default function WhatsAppSettings() {
   const [state, setState] = useState('loading');
   const [qr, setQr] = useState<string | null>(null);
   const [phone, setPhone] = useState('');
   const [linkedPhone, setLinkedPhone] = useState<string | null>(null);
   const [pairingCode, setPairingCode] = useState<string | null>(null);
+  const [pairingAttempt, setPairingAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
@@ -28,6 +32,7 @@ export default function WhatsAppSettings() {
       if (!response.ok) throw new Error(data.error || 'Error de conexión');
       const next = data.instance?.state || data.state || 'close';
       setState(next);
+      if (connect) setPairingAttempt((attempt) => attempt + 1);
       setLinkedPhone(next === 'close' ? null : data.instance?.phone || null);
       if (next === 'open') { setQr(null); setPairingCode(null); }
       else if (data.qr) setQr(data.qr);
@@ -35,15 +40,40 @@ export default function WhatsAppSettings() {
       if (next !== 'open') setPairingCode(data.pairingCode || null);
       setError(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Error de conexión');
-    } finally { inFlight.current = false; }
+      if (generation === requestGeneration.current) {
+        setError(cause instanceof Error ? cause.message : 'Error de conexión');
+      }
+    } finally {
+      if (generation === requestGeneration.current) inFlight.current = false;
+    }
   }, []);
 
+  const pairing = state === 'connecting' || state === 'pairing' || Boolean(pairingCode);
+
   useEffect(() => {
-    void refresh();
-    const interval = setInterval(() => { void refresh(); }, 5000);
-    return () => clearInterval(interval);
+    function refreshWhenVisible() {
+      if (document.visibilityState === 'visible') void refresh();
+    }
+    refreshWhenVisible();
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
   }, [refresh]);
+
+  useEffect(() => {
+    if (!pairing) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh();
+    }, PAIRING_REFRESH_MS);
+    const deadline = window.setTimeout(() => window.clearInterval(interval), PAIRING_POLL_WINDOW_MS);
+    return () => {
+      window.clearInterval(interval);
+      window.clearTimeout(deadline);
+    };
+  }, [pairing, pairingAttempt, refresh]);
 
   async function disconnect(reconnect = false) {
     requestGeneration.current++;
@@ -69,6 +99,7 @@ export default function WhatsAppSettings() {
   async function generatePairingCode(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     requestGeneration.current++;
+    inFlight.current = false;
     switching.current = true;
     setBusy(true);
     setError(null);
@@ -82,6 +113,7 @@ export default function WhatsAppSettings() {
       if (!response.ok || !data.pairingCode) throw new Error(data.error || 'No se pudo generar el código');
       setPairingCode(data.pairingCode);
       setState(data.state || 'connecting');
+      setPairingAttempt((attempt) => attempt + 1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo generar el código');
     } finally { switching.current = false; setBusy(false); }

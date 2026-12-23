@@ -9,6 +9,8 @@ import {
   ChevronDown, CheckCircle2, AlertTriangle, Info,
 } from "lucide-react";
 
+const NOTIFICATION_REFRESH_MS = 5 * 60_000;
+
 const PAGE_TITLES: Record<string, string> = {
   "/dashboard": "Inicio",
   "/dashboard/insights": "Insights",
@@ -101,17 +103,29 @@ export default function DashboardHeader({
   useEffect(() => {
     if (user.role !== "ADMIN" || notifOpen) return;
 
+    let request: AbortController | undefined;
+
     function updateCount() {
-      if (document.visibilityState !== "visible") return;
-      fetch("/api/notifications/count")
+      if (document.visibilityState !== "visible" || request) return;
+      const controller = new AbortController();
+      request = controller;
+      fetch("/api/notifications/count", { signal: controller.signal })
         .then((r) => r.ok ? r.json() : null)
-        .then((data) => { if (data) setUnreadCount(data.count ?? 0); })
-        .catch(() => {});
+        .then((data) => { if (data && !controller.signal.aborted) setUnreadCount(data.count ?? 0); })
+        .catch(() => {})
+        .finally(() => { request = undefined; });
     }
 
     updateCount();
-    const interval = window.setInterval(updateCount, 60_000);
-    return () => window.clearInterval(interval);
+    const interval = window.setInterval(updateCount, NOTIFICATION_REFRESH_MS);
+    window.addEventListener("focus", updateCount);
+    document.addEventListener("visibilitychange", updateCount);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", updateCount);
+      document.removeEventListener("visibilitychange", updateCount);
+      request?.abort();
+    };
   }, [user.role, notifOpen]);
 
   useEffect(() => {

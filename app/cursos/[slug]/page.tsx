@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import type { Metadata } from "next";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -12,6 +12,7 @@ import { getWorkshopBySlug } from "@/lib/data/workshops";
 import { getOnlineCourseBySlug } from "@/lib/data/online-courses";
 import { checkUserCourseAccess } from "./checkUserCourseAccess";
 import { courseImageUrl } from "@/lib/data/course-image-url";
+import { getEnabledPaymentProviders } from "@/lib/data/public-payment-methods";
 import { labelsForEnabledProviders } from "@/components/checkout/manualProviders";
 import {
   buildBreadcrumbJsonLd,
@@ -19,13 +20,7 @@ import {
   buildPageMetadata,
 } from "@/lib/seo";
 
-const COURSE_INCLUDE = {
-  instructor: true,
-  courseModules: {
-    orderBy: { order: "asc" as const },
-    include: { lessons: { orderBy: { order: "asc" as const } } },
-  },
-};
+const COURSE_INCLUDE = { instructor: { select: { name: true } } } as const;
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -43,7 +38,7 @@ type ResolvedCourse =
  * Resuelve el parámetro de la URL contra catálogo online estático y `Curso.slug` en la BD.
  * Devuelve el curso junto con el slug canónico que debe vivir en la URL.
  */
-async function resolveCourse(param: string): Promise<ResolvedCourse | null> {
+const resolveCourse = cache(async (param: string): Promise<ResolvedCourse | null> => {
   // Catálogo online primero: evita confundir un curso online con un taller
   // presencial que pudiera compartir nombre o slug histórico.
   const onlineCourse = getOnlineCourseBySlug(param);
@@ -89,7 +84,7 @@ async function resolveCourse(param: string): Promise<ResolvedCourse | null> {
     canonicalSlug: course.slug ?? onlineCourse?.slug ?? null,
     isOnlineCatalog,
   };
-}
+});
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
@@ -155,16 +150,17 @@ async function CourseContent({ params }: PageProps) {
     ? { ...parsed, isWorkshop: false }
     : parsed;
 
-  let paymentMethods: string[] = [];
-  try {
-    const enabledGateways = await prisma.paymentGatewayConfig.findMany({
-      where: { isEnabled: true },
-      select: { provider: true },
-    });
-    paymentMethods = labelsForEnabledProviders(enabledGateways.map((g) => g.provider));
-  } catch (err) {
-    console.error("[cursos/[slug]] gateways unavailable:", err);
-  }
+  const [courseModules, enabledGateways] = await Promise.all([
+    hasPaid ? prisma.courseModule.findMany({
+      where: { cursoId: course.id },
+      orderBy: { order: "asc" },
+      include: { lessons: { orderBy: { order: "asc" } } },
+    }) : [],
+    getEnabledPaymentProviders().catch((err: unknown) => {
+      console.error("[cursos/[slug]] gateways unavailable:", err);
+      return [];
+    }),
+  ]);
 
   return (
     <>
@@ -186,10 +182,10 @@ async function CourseContent({ params }: PageProps) {
         })}
       />
       <CourseDetailClient
-        course={hasPaid ? course : { ...course, courseModules: [] }}
+        course={{ ...course, courseModules }}
         hasPaid={hasPaid}
         workshopInfo={workshopInfo}
-        paymentMethods={paymentMethods}
+        paymentMethods={labelsForEnabledProviders(enabledGateways.map((gateway) => gateway.provider))}
       >
         <Footer />
       </CourseDetailClient>

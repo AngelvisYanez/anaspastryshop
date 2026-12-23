@@ -2,7 +2,8 @@
 
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { PUBLIC_PAYMENT_METHODS_TAG } from "@/lib/data/public-payment-methods";
 
 async function requireAdmin() {
   const session = await auth();
@@ -46,6 +47,7 @@ export async function saveGatewayConfig(
         extraConfig: data.extraConfig ?? undefined,
       },
     });
+    updateTag(PUBLIC_PAYMENT_METHODS_TAG);
     revalidatePath("/dashboard/metodos-pago");
     return { success: true, config };
   } catch {
